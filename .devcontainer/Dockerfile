@@ -1,4 +1,4 @@
-FROM ubuntu:resolute-20261105.1@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
+FROM ubuntu:resolute-20261123@sha256:b07ec31cd46a4745587d36604848317f140c496021be57db04360ed4835804a8
 
 WORKDIR /tmp
 SHELL ["/bin/bash", "-c"]

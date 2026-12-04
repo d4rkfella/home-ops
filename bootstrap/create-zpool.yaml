@@ -167,7 +167,7 @@ spec:
             value: "0"
       containers:
         - name: create-zpool
-          image: alpine:3.24
+          image: alpine:3.25
           command:
             - /bin/sh
             - -c

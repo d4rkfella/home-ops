@@ -3,7 +3,7 @@
 FROM docker.io/library/python:3.14-alpine3.24
 ARG VENDOR
 # renovate: datasource=github-releases depName=morpheus65535/bazarr
-ARG VERSION=v1.6.3-beta.51
+ARG VERSION=v1.6.3-beta.52
 
 ENV \
     CRYPTOGRAPHY_DONT_BUILD_RUST=1 \

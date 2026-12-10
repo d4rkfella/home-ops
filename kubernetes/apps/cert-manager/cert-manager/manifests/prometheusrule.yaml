@@ -18,12 +18,23 @@ spec:
             severity: critical
     - name: certificates
       rules:
-        - alert: CertManagerCertExpirySoon
+        - alert: CertManagerCertRenewalOverdue
           expr: |
-            avg by (exported_namespace, namespace, name) (certmanager_certificate_expiration_timestamp_seconds - time()) < (21 * 24 * 3600)
-          for: 5m
+            (
+              certmanager_certificate_expiration_timestamp_seconds
+              - time() < (24 * 3600)
+            )
+            and on (exported_namespace, name)
+            (
+              certmanager_certificate_renewal_timestamp_seconds
+              < time()
+            )
+          for: 10m
           annotations:
-            summary: The cert {{ $labels.name }} is {{ $value | humanizeDuration }} from expiry, it should have renewed over a week ago
+            summary: >-
+              Certificate {{ $labels.name }} in
+              {{ $labels.exported_namespace }} expires in
+              {{ $value | humanizeDuration }} and its scheduled renewal is overdue
           labels:
             severity: critical
         - alert: CertManagerCertNotReady

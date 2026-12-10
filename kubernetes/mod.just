@@ -200,116 +200,120 @@ console vm='' ns='':
             "{{ vm }}"
     fi
 
-[arg('namespace', pattern='[a-z0-9-]+')]
-[arg('name', pattern='[a-z0-9-]+')]
-[doc('Unlock a VolSync Restic repository')]
-unlock-restic namespace='' name='' image='quay.io/backube/volsync:0.17.0':
-    set -euo pipefail
 
+[doc('Unlock stale locks in a VolSync Restic repository')]
+unlock-restic ns='' name='':
+    command -v gum >/dev/null || just log fatal "Missing gum"
     command -v kubectl >/dev/null || just log fatal "Missing kubectl"
+    command -v jq >/dev/null || just log fatal "Missing jq"
+    command -v restic >/dev/null || just log fatal "Missing restic"
 
-    namespace="{{ namespace }}"
+    ns="{{ ns }}"
     name="{{ name }}"
-    image="{{ image }}"
 
-    if [[ -z "$namespace" || -z "$name" ]]; then
-        command -v gum >/dev/null || just log fatal "Missing gum"
+    if [[ -z "$name" ]]; then
+        if [[ -z "$ns" ]]; then
+            selection=$(kubectl get replicationsources -A \
+                -o json |
+                jq -r '.items[] | "\(.metadata.namespace)\t\(.metadata.name)"' |
+                sort |
+                gum choose --header 'Select VolSync ReplicationSource')
 
-        if [[ -n "$namespace" ]]; then
-            selection=$(kubectl get replicationsource -n "$namespace" \
-                -o jsonpath='{range .items[*]}{.metadata.namespace}{"\t"}{.metadata.name}{"\t"}{.spec.restic.repository}{"\n"}{end}' |
-                gum choose --header 'Select ReplicationSource')
+            [[ -n "$selection" ]] || just log fatal "No ReplicationSource selected"
+
+            ns="${selection%%$'\t'*}"
+            name="${selection#*$'\t'}"
         else
-            selection=$(kubectl get replicationsource -A \
-                -o jsonpath='{range .items[*]}{.metadata.namespace}{"\t"}{.metadata.name}{"\t"}{.spec.restic.repository}{"\n"}{end}' |
-                gum choose --header 'Select ReplicationSource')
+            name=$(kubectl get replicationsources \
+                -n "$ns" \
+                -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' |
+                gum choose --header "Select ReplicationSource in $ns")
+
+            [[ -n "$name" ]] || just log fatal "No ReplicationSource selected"
         fi
-
-        [[ -n "$selection" ]] || just log fatal "No ReplicationSource selected"
-
-        IFS=$'\t' read -r namespace name secret <<< "$selection"
-    else
-        secret=$(kubectl get replicationsource "$name" -n "$namespace" \
-            -o jsonpath='{.spec.restic.repository}')
     fi
 
-    [[ -n "$secret" ]] || just log fatal "No Restic repository Secret found"
+    [[ -n "$ns" ]] || just log fatal "No namespace specified"
 
-    kubectl get secret "$secret" -n "$namespace" >/dev/null ||
-        just log fatal "Secret $secret not found in $namespace"
+    source=$(kubectl get replicationsource "$name" -n "$ns" -o json)
+    secret=$(jq -r '.spec.restic.repository // empty' <<< "$source")
 
-    # Refuse to unlock while the selected VolSync backup is running.
-    source_job="volsync-src-${name}"
-    active=$(kubectl get job "$source_job" -n "$namespace" \
-        -o jsonpath='{.status.active}' 2>/dev/null || true)
+    [[ -n "$secret" ]] || just log fatal "No Restic repository Secret configured"
 
-    if [[ "$active" =~ ^[1-9] ]]; then
-        just log fatal "VolSync backup is still running: $source_job"
-    fi
+    was_paused=$(jq -r '.spec.paused // false' <<< "$source")
 
-    original_paused=$(kubectl get replicationsource "$name" -n "$namespace" \
-        -o jsonpath='{.spec.paused}')
+    just log info "Preparing Restic repository unlock: namespace=$ns replication=$name secret=$secret"
 
-    [[ "$original_paused" == "true" ]] || original_paused="false"
-
-    unlock_job="restic-unlock-${name}-$(date +%s)"
-    paused_by_recipe=false
+    gum confirm "Pause $ns/$name and unlock its Restic repository?" ||
+        just log fatal "Cancelled"
 
     cleanup() {
-        kubectl delete job "$unlock_job" -n "$namespace" \
-            --ignore-not-found --wait=false >/dev/null 2>&1 || true
+        local status=$?
+        trap - EXIT
 
-        if [[ "$paused_by_recipe" == "true" && "$original_paused" == "false" ]]; then
-            kubectl patch replicationsource "$name" -n "$namespace" \
-                --type=merge -p '{"spec":{"paused":false}}' >/dev/null || true
+        unset RESTIC_REPOSITORY RESTIC_PASSWORD
+        unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+
+        if [[ "$was_paused" != "true" ]]; then
+            kubectl patch replicationsource "$name" \
+                -n "$ns" \
+                --type=merge \
+                -p '{"spec":{"paused":false}}' >/dev/null ||
+                just log fatal "Failed to resume ReplicationSource $ns/$name"
         fi
+
+        exit "$status"
     }
 
     trap cleanup EXIT
 
-    just log info \
-        "Unlocking Restic repository" \
-        "application" "$name" \
-        "namespace" "$namespace" \
-        "secret" "$secret"
+    kubectl patch replicationsource "$name" \
+        -n "$ns" \
+        --type=merge \
+        -p '{"spec":{"paused":true}}' >/dev/null
 
-    if [[ "$original_paused" == "false" ]]; then
-        kubectl patch replicationsource "$name" -n "$namespace" \
-            --type=merge -p '{"spec":{"paused":true}}' >/dev/null
+    just log info "Waiting for active VolSync jobs to finish"
 
-        paused_by_recipe=true
+    for attempt in {1..30}; do
+        active=$(kubectl get jobs -n "$ns" -o json |
+            jq '[.items[] | select(
+                (.metadata.name | startswith("volsync-src-") or startswith("volsync-dst-"))
+                and ((.status.active // 0) > 0)
+            )] | length')
+
+        [[ "$active" == "0" ]] && break
+
+        if [[ "$attempt" == "30" ]]; then
+            just log fatal "VolSync jobs are still active; refusing to unlock"
+        fi
+
+        sleep 2
+    done
+
+    get_secret_value() {
+        kubectl get secret "$secret" \
+            -n "$ns" \
+            -o "jsonpath={.data.$1}" |
+            base64 -d
+    }
+
+    export RESTIC_REPOSITORY="$(get_secret_value RESTIC_REPOSITORY)"
+    export RESTIC_PASSWORD="$(get_secret_value RESTIC_PASSWORD)"
+    export AWS_ACCESS_KEY_ID="$(get_secret_value AWS_ACCESS_KEY_ID)"
+    export AWS_SECRET_ACCESS_KEY="$(get_secret_value AWS_SECRET_ACCESS_KEY)"
+
+    [[ -n "$RESTIC_REPOSITORY" ]] || just log fatal "RESTIC_REPOSITORY is empty"
+    [[ -n "$RESTIC_PASSWORD" ]] || just log fatal "RESTIC_PASSWORD is empty"
+
+    restic_version=$(restic version)
+    just log info "Using $restic_version"
+
+    if [[ "$restic_version" != *"0.19.1"* ]]; then
+        just log fatal "Expected Restic 0.19.1 to match the VolSync version"
     fi
 
-    kubectl apply -f - <<EOF
-apiVersion: batch/v1
-kind: Job
-metadata:
-  name: ${unlock_job}
-  namespace: ${namespace}
-spec:
-  backoffLimit: 0
-  template:
-    spec:
-      restartPolicy: Never
-      containers:
-        - name: unlock
-          image: ${image}
-          command:
-            - /bin/sh
-            - -c
-            - restic unlock
-          envFrom:
-            - secretRef:
-                name: ${secret}
-EOF
+    just log info "Unlocking Restic repository"
 
-    if kubectl wait --for=condition=complete \
-        "job/${unlock_job}" -n "$namespace" --timeout=120s; then
+    restic unlock
 
-        kubectl logs "job/${unlock_job}" -n "$namespace"
-
-        just log info "Restic repository unlocked successfully"
-    else
-        kubectl logs "job/${unlock_job}" -n "$namespace" || true
-        just log fatal "Restic unlock failed"
-    fi
+    just log info "Restic repository unlocked successfully"

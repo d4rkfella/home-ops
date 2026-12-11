@@ -32,7 +32,7 @@ RUN bao --version
 COPY --from=ghcr.io/sigstore/cosign/cosign:v3.1.6@sha256:7d08ec40d6f6fd9ced81a498c367ee6d4dd90d73218f58a791f78661bdbef769 /ko-app/cosign /usr/local/bin/
 RUN cosign version
 
-COPY --from=ghcr.io/helmfile/helmfile:v1.8.7@sha256:83fe485b855bbc4f8329258669bd28ed3ab3c3e502d95a3ada01176165d0597c /usr/local/bin/helmfile /usr/local/bin/
+COPY --from=ghcr.io/helmfile/helmfile:v1.9.0@sha256:0f1c3ff4f6b38f4403a80963ef2bb13e0910af029125647926f5d4234fd2cfb5 /usr/local/bin/helmfile /usr/local/bin/
 RUN helmfile --version
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.14-trixie@sha256:42bef15d56c6447424a83dfa0ad97a4bd7e293225e1daf949956ad5c65aca0b9 /usr/local/bin/uv* /usr/local/bin/

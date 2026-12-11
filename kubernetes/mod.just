@@ -308,10 +308,6 @@ unlock-restic ns='' name='':
     restic_version=$(restic version)
     just log info "Using $restic_version"
 
-    if [[ "$restic_version" != *"0.19.1"* ]]; then
-        just log fatal "Expected Restic 0.19.1 to match the VolSync version"
-    fi
-
     just log info "Unlocking Restic repository"
 
     restic unlock

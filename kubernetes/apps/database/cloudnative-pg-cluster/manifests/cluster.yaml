@@ -12,7 +12,7 @@ spec:
     tls:
       enabled: true
   instances: 3
-  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:84dec7a9ef8f378ce785742f66dd5659ebcae8674c062298e74d8d3672dfebab
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.7-minimal-trixie@sha256:219bfbb7aba55a5bb19af7e4969aed6c8c88d1b6e86439a38df66ff3ce84fdcd
   primaryUpdateStrategy: unsupervised
   storage:
     pvcTemplate:

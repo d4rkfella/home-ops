@@ -27,6 +27,14 @@ spec:
               RECYCLARR_CONFIG_DIR: /config
               RECYCLARR_STATE_DIR: /state
               RECYCLARR_DATA_DIR: /data
+              RECYCLARR_AUTH_OIDC_ISSUER: https://accounts.darkfella.space/realms/DarkfellaNET
+              RECYCLARR_AUTH_OIDC_CLIENT_ID: "{{ .Release.Name }}"
+              RECYCLARR_AUTH_OIDC_REDIRECT_URL: https://{{ .Release.Name }}.darkfella.space/api/v1/auth/oidc/callback
+              RECYCLARR_AUTH_OIDC_ALLOWED_EMAIL: darkfella91@gmail.com
+              TZ: Europe/Sofia
+            envFrom:
+              - secretRef:
+                  name: "{{ .Release.Name }}-secret"
             probes:
               liveness:
                 enabled: true
@@ -58,9 +66,6 @@ spec:
                   periodSeconds: 10
                   timeoutSeconds: 5
                   failureThreshold: 30
-            envFrom:
-              - secretRef:
-                  name: "{{ .Release.Name }}-secret"
             resources:
               requests:
                 cpu: 10m
@@ -79,6 +84,17 @@ spec:
             port: 7982
           metrics:
             port: 7983
+    route:
+      app:
+        hostnames:
+          - "{{ .Release.Name }}.darkfella.space"
+        parentRefs:
+          - name: internal
+            namespace: envoy-gateway-system
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: 7982
     serviceMonitor:
       app:
         endpoints:

@@ -44,7 +44,7 @@ spec:
     port: 5432
     schema: public
   instances: 1
-  image: ghcr.io/d4rkfella/keycloak:26.8.3@sha256:2d350b9e0d5118acb39369200b9b903d7c5397d8d4e977c502b078ea9cc48635
+  image: ghcr.io/d4rkfella/keycloak:26.8.4@sha256:67fc65f1a86c63640694c78383c15fbd6104ef47abf9709567234cdfc9194a73
   startOptimized: true
   proxy:
     headers: xforwarded

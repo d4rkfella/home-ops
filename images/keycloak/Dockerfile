@@ -1,5 +1,5 @@
 # renovate: datasource=docker depName=quay.io/keycloak/keycloak
-ARG KEYCLOAK_VERSION=26.8.3
+ARG KEYCLOAK_VERSION=26.8.4
 # renovate: datasource=github-releases depName=cloakwise-io/keycloak-custom-theme
 ARG THEME_VERSION=0.2.2
 

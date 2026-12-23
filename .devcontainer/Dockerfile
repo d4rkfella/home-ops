@@ -14,7 +14,7 @@ RUN apt-get update && \
         xdg-utils gum && \
     rm -rf /var/lib/apt/lists/*
 
-COPY --from=ghcr.io/siderolabs/talosctl:v1.14.9@sha256:e7059c6a91efeaa29613dc45ce1a0fa48573e74c2fecd4dbfb74606d2af289d9 /talosctl /usr/local/bin/
+COPY --from=ghcr.io/siderolabs/talosctl:v1.15.0@sha256:b11cfd5c80686481e074072dfa07c4588336285be0de42dde7e67f047f857533 /talosctl /usr/local/bin/
 RUN talosctl version --client
 
 COPY --from=ghcr.io/fluxcd/flux-cli:v2.10.2@sha256:93ea80c999baa0638323fda24a74780ec74ae28c2866f8a1c8dfb39d0466122f /usr/local/bin/flux /usr/local/bin/
@@ -23,7 +23,7 @@ RUN flux --version
 COPY --from=ghcr.io/casey/just:1.60.0@sha256:050d4dbf4a7a33a07abe2abc217adb569d74f940590c9291fe11de50dd0a030e /just /usr/local/bin/
 RUN just --version
 
-COPY --from=ghcr.io/postfinance/topf:v0.6.2@sha256:745b33c5f900df7cd9885557a037fcc5471b167b1fc20046385639112e3e6deb /usr/local/bin/topf /usr/local/bin/
+COPY --from=ghcr.io/postfinance/topf:v0.7.0@sha256:3aa1cee1d4ab86f648d6e9ecd4497d83d746e116d0ca9757488ead3993617502 /usr/local/bin/topf /usr/local/bin/
 RUN topf --version
 
 COPY --from=ghcr.io/openbao/openbao:2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908 /usr/bin/bao /usr/local/bin/

@@ -50,10 +50,7 @@ spec:
               requests:
                 cpu: 100m
               limits:
-                nvidia.com/gpu: 1
                 memory: 8Gi
-        pod:
-          runtimeClassName: nvidia
     defaultPodOptions:
       securityContext:
         runAsNonRoot: true

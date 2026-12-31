@@ -4,21 +4,32 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
 WORK_DIR="${TALOS_NVIDIA_WORK_DIR:-${ROOT_DIR}/.work/talos-nvidia-580}"
-REGISTRY="${LOCAL_REGISTRY:-127.0.0.1:5005}"
-REGISTRY_HOST="${REGISTRY%%/*}"
-USERNAME="${LOCAL_IMAGE_NAMESPACE:-home-ops}"
-BUILD_TAG="${BUILD_TAG:-v1.15.0-nvidia580-$(git -C "${ROOT_DIR}" rev-parse --short HEAD)}"
-BUILDER_NAME="home-ops-talos-nvidia-580"
-REGISTRY_CONTAINER="home-ops-talos-nvidia-registry"
-DRIVER_VERSION="580.196.07"
-PKGS_TAG="v1.15.0-11-g5d965ca"
-PKGS_COMMIT="5d965caf48f547123b3fa4932cd29be6f9aae35b"
+
+# The Talos release is sourced from talos/topf.yaml, which Renovate already updates.
+TALOS_VERSION="${TALOS_VERSION:-$(awk '/^talosVersion:/ { value=$2; gsub(/[v"'"'"']/,"",value); print value; exit }' "${ROOT_DIR}/talos/topf.yaml")}"
+[[ -n "$TALOS_VERSION" ]] || { printf 'ERROR: could not read talosVersion from talos/topf.yaml\n' >&2; exit 1; }
+TALOS_TAG="v${TALOS_VERSION}"
+TALOS_MAJOR_MINOR="${TALOS_VERSION%.*}"
+MINIMUM_TALOS_VERSION="1.15.0"
+if [[ "$(printf '%s\n' "$MINIMUM_TALOS_VERSION" "$TALOS_VERSION" | sort -V | head -n1)" != "$MINIMUM_TALOS_VERSION" ]]; then
+  printf 'ERROR: Talos %s is older than the supported baseline %s\n' "$TALOS_VERSION" "$MINIMUM_TALOS_VERSION" >&2
+  exit 1
+fi
+
+NVIDIA_DRIVER_VERSION="${NVIDIA_DRIVER_VERSION:-580.196.07}"
+LOCAL_REGISTRY="${LOCAL_REGISTRY:-127.0.0.1:5005}"
+IMAGE_NAMESPACE="${IMAGE_NAMESPACE:-talos-nvidia-580}"
+REGISTRY_HOST="${LOCAL_REGISTRY%%/*}"
+BUILD_TAG="${BUILD_TAG:-${TALOS_TAG}-nvidia580-$(git -C "${ROOT_DIR}" rev-parse --short HEAD)}"
+BUILDER_NAME="talos-nvidia-buildx"
+REGISTRY_CONTAINER="talos-nvidia-local-registry"
 PUBLISH_IMAGE="${PUBLISH_IMAGE:-false}"
+GHCR_IMAGE_NAMESPACE="${GHCR_IMAGE_NAMESPACE:-talos-nvidia-580-installer}"
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
-for command in docker git make python3 curl sha512sum awk; do
+for command in docker git make python3 curl sha256sum sha512sum awk sort; do
   command -v "$command" >/dev/null || die "Missing required command: $command"
 done
 docker buildx version >/dev/null 2>&1 || die "Docker Buildx is required"
@@ -38,25 +49,37 @@ clone_or_update() {
   fi
 }
 
+read_pkgs_tag() {
+  local makefile="$1"
+  sed -nE 's/^PKGS[[:space:]]*\?=[[:space:]]*([^[:space:]]+).*$/\1/p' "$makefile" | head -n1
+}
+
 prepare_sources() {
   mkdir -p "$WORK_DIR"
-  clone_or_update https://github.com/siderolabs/pkgs.git release-1.15 "${WORK_DIR}/pkgs"
-  git -C "${WORK_DIR}/pkgs" fetch --depth 1 origin "$PKGS_COMMIT"
-  git -C "${WORK_DIR}/pkgs" checkout --detach "$PKGS_COMMIT"
-  clone_or_update https://github.com/siderolabs/extensions.git v1.15.0 "${WORK_DIR}/extensions"
-  clone_or_update https://github.com/siderolabs/talos.git v1.15.0 "${WORK_DIR}/talos"
+  clone_or_update https://github.com/siderolabs/talos.git "$TALOS_TAG" "${WORK_DIR}/talos"
+  clone_or_update https://github.com/siderolabs/extensions.git "$TALOS_TAG" "${WORK_DIR}/extensions"
+
+  local pkgs_tag pkgs_commit
+  pkgs_tag="$(read_pkgs_tag "${WORK_DIR}/talos/Makefile")"
+  [[ -n "$pkgs_tag" ]] || die "Could not determine the pinned PKGS revision from Talos ${TALOS_TAG}/Makefile"
+  [[ "$pkgs_tag" =~ -g([0-9a-f]{7,40})$ ]] || die "Unrecognized Talos PKGS revision: $pkgs_tag"
+  pkgs_commit="${BASH_REMATCH[1]}"
+  log "Use upstream packages revision ${pkgs_tag} (${pkgs_commit})"
+  clone_or_update https://github.com/siderolabs/pkgs.git "release-${TALOS_MAJOR_MINOR}" "${WORK_DIR}/pkgs"
+  git -C "${WORK_DIR}/pkgs" fetch --depth 1 origin "$pkgs_commit"
+  git -C "${WORK_DIR}/pkgs" checkout --detach FETCH_HEAD
 
   python3 "${SCRIPT_DIR}/patch_sources.py" \
     --pkgs "${WORK_DIR}/pkgs" \
     --extensions "${WORK_DIR}/extensions"
 
-  log "Calculate SHA-512 checksums for the official NVIDIA 580.196.07 archives"
+  log "Download and verify the official NVIDIA ${NVIDIA_DRIVER_VERSION} archives"
   local checksum_dir="${WORK_DIR}/nvidia-checksums"
   mkdir -p "$checksum_dir"
-  local amd64_archive="$checksum_dir/nvidia_driver-linux-x86_64-${DRIVER_VERSION}-archive.tar.xz"
-  local arm64_archive="$checksum_dir/nvidia_driver-linux-sbsa-${DRIVER_VERSION}-archive.tar.xz"
-  curl -fL --retry 3 "https://developer.download.nvidia.com/compute/nvidia-driver/redist/nvidia_driver/linux-x86_64/nvidia_driver-linux-x86_64-${DRIVER_VERSION}-archive.tar.xz" -o "$amd64_archive"
-  curl -fL --retry 3 "https://developer.download.nvidia.com/compute/nvidia-driver/redist/nvidia_driver/linux-sbsa/nvidia_driver-linux-sbsa-${DRIVER_VERSION}-archive.tar.xz" -o "$arm64_archive"
+  local amd64_archive="${checksum_dir}/nvidia_driver-linux-x86_64-${NVIDIA_DRIVER_VERSION}-archive.tar.xz"
+  local arm64_archive="${checksum_dir}/nvidia_driver-linux-sbsa-${NVIDIA_DRIVER_VERSION}-archive.tar.xz"
+  curl -fL --retry 3 "https://developer.download.nvidia.com/compute/nvidia-driver/redist/nvidia_driver/linux-x86_64/nvidia_driver-linux-x86_64-${NVIDIA_DRIVER_VERSION}-archive.tar.xz" -o "$amd64_archive"
+  curl -fL --retry 3 "https://developer.download.nvidia.com/compute/nvidia-driver/redist/nvidia_driver/linux-sbsa/nvidia_driver-linux-sbsa-${NVIDIA_DRIVER_VERSION}-archive.tar.xz" -o "$arm64_archive"
   printf '%s  %s\n' "8e2e71cc51a366331b7318b9b1d9d516918d1f46949baf722882ac77b7264df2" "$amd64_archive" | sha256sum --check --status ||
     die "NVIDIA AMD64 archive failed the official SHA-256 check"
   printf '%s  %s\n' "0e88699e3fd99d9ea082a18d646553cbb3247220a54a868338e7df1a1e6aef1f" "$arm64_archive" | sha256sum --check --status ||
@@ -70,12 +93,13 @@ prepare_sources() {
     --amd64-sha512 "$amd64_sha512" \
     --arm64-sha512 "$arm64_sha512"
 
-  grep -Eq '^[[:space:]]*nvidia_driver_production_version:[[:space:]]*580\.196\.07[[:space:]]*$' "${WORK_DIR}/pkgs/Pkgfile" ||
+  grep -Eq "^[[:space:]]*nvidia_driver_production_version:[[:space:]]*${NVIDIA_DRIVER_VERSION//./\\.}[[:space:]]*$" "${WORK_DIR}/pkgs/Pkgfile" ||
     die "NVIDIA package source patch did not apply"
 }
+
 start_build_services() {
   docker rm -f "$REGISTRY_CONTAINER" >/dev/null 2>&1 || true
-  docker run -d --restart=unless-stopped --name "$REGISTRY_CONTAINER" -p 5005:5000 registry:2 >/dev/null
+  docker run -d --restart=unless-stopped --name "$REGISTRY_CONTAINER" -p "${LOCAL_REGISTRY##*:}:5000" registry:2 >/dev/null
 
   docker buildx rm "$BUILDER_NAME" >/dev/null 2>&1 || true
   docker buildx create \
@@ -87,10 +111,10 @@ start_build_services() {
   docker buildx inspect --bootstrap >/dev/null
 
   for _ in $(seq 1 30); do
-    if curl -fsS "http://${REGISTRY}/v2/" >/dev/null; then return; fi
+    if curl -fsS "http://${LOCAL_REGISTRY}/v2/" >/dev/null; then return; fi
     sleep 2
   done
-  die "Local registry did not become ready"
+  die "Local registry did not become ready at ${LOCAL_REGISTRY}"
 }
 
 cleanup() {
@@ -103,36 +127,38 @@ build_images() {
   local pkgs="${WORK_DIR}/pkgs"
   local extensions="${WORK_DIR}/extensions"
   local talos="${WORK_DIR}/talos"
-  local kernel_image="${REGISTRY}/${USERNAME}/kernel:${PKGS_TAG}"
-  local base_installer="${REGISTRY}/${USERNAME}/installer-base:${BUILD_TAG}"
+  local pkgs_tag
+  pkgs_tag="$(read_pkgs_tag "${talos}/Makefile")"
+  local kernel_image="${LOCAL_REGISTRY}/${IMAGE_NAMESPACE}/kernel:${pkgs_tag}"
+  local base_installer="${LOCAL_REGISTRY}/${IMAGE_NAMESPACE}/installer-base:${BUILD_TAG}"
 
   local firmware_version zfs_version
   local pkgfile="${pkgs}/Pkgfile"
   firmware_version=$(sed -nE 's/^[[:space:]]*linux_firmware_version: ([0-9]+)$/\1/p' "$pkgfile")
   zfs_version=$(sed -nE 's/^[[:space:]]*zfs_version: ([0-9.]+)$/\1/p' "$pkgfile")
-  [[ -n "$firmware_version" && -n "$zfs_version" ]] || die "Could not read pinned firmware/ZFS versions"
+  [[ -n "$firmware_version" && -n "$zfs_version" ]] || die "Could not read pinned firmware/ZFS versions from the upstream packages revision"
 
-  log "Build Talos kernel, proprietary NVIDIA 580 module package, and ZFS module package"
+  log "Build Talos ${TALOS_TAG} kernel, NVIDIA ${NVIDIA_DRIVER_VERSION} module package, and ZFS module package"
   make -C "$pkgs" kernel nonfree-kmod-nvidia-production-pkg zfs-pkg \
-    REGISTRY="$REGISTRY" USERNAME="$USERNAME" TAG="$PKGS_TAG" \
+    REGISTRY="$LOCAL_REGISTRY" USERNAME="$IMAGE_NAMESPACE" TAG="$pkgs_tag" \
     PLATFORM=linux/amd64 PUSH=true
 
-  log "Build NVIDIA 580 kernel extension, matching NVIDIA userspace extension, and ZFS extension"
+  log "Build Talos ${TALOS_TAG} NVIDIA, userspace, and ZFS extensions"
   make -C "$extensions" \
     nonfree-kmod-nvidia-production nvidia-container-toolkit-production zfs \
-    REGISTRY="$REGISTRY" USERNAME="$USERNAME" TAG=v1.15.0 \
-    PKGS_PREFIX="${REGISTRY}/${USERNAME}" PKGS="$PKGS_TAG" \
+    REGISTRY="$LOCAL_REGISTRY" USERNAME="$IMAGE_NAMESPACE" TAG="$TALOS_TAG" \
+    PKGS_PREFIX="${LOCAL_REGISTRY}/${IMAGE_NAMESPACE}" PKGS="$pkgs_tag" \
     PLATFORM=linux/amd64 PUSH=true
 
-  log "Build Talos 1.15.0 installer base and imager against the custom kernel"
+  log "Build Talos ${TALOS_TAG} installer base and imager against the custom kernel"
   make -C "$talos" installer-base imager \
-    REGISTRY="$REGISTRY" USERNAME="$USERNAME" TAG="$BUILD_TAG" PKGS="$PKGS_TAG" \
+    REGISTRY="$LOCAL_REGISTRY" USERNAME="$IMAGE_NAMESPACE" TAG="$BUILD_TAG" PKGS="$pkgs_tag" \
     PKG_KERNEL="$kernel_image" \
     PLATFORM=linux/amd64 INSTALLER_ARCH=amd64 PUSH=true
 
-  local nvidia_kmod_image="${REGISTRY}/${USERNAME}/nonfree-kmod-nvidia-production:${DRIVER_VERSION}-v1.15.0"
-  local nvidia_userspace_image="${REGISTRY}/${USERNAME}/nvidia-container-toolkit-production:${DRIVER_VERSION}"
-  local zfs_image="${REGISTRY}/${USERNAME}/zfs:${zfs_version}-v1.15.0"
+  local nvidia_kmod_image="${LOCAL_REGISTRY}/${IMAGE_NAMESPACE}/nonfree-kmod-nvidia-production:${NVIDIA_DRIVER_VERSION}-${TALOS_TAG}"
+  local nvidia_userspace_image="${LOCAL_REGISTRY}/${IMAGE_NAMESPACE}/nvidia-container-toolkit-production:${NVIDIA_DRIVER_VERSION}"
+  local zfs_image="${LOCAL_REGISTRY}/${IMAGE_NAMESPACE}/zfs:${zfs_version}-${TALOS_TAG}"
   local amd_ucode_image="ghcr.io/siderolabs/amd-ucode:${firmware_version}"
 
   for image in "$nvidia_kmod_image" "$nvidia_userspace_image" "$zfs_image" "$amd_ucode_image"; do
@@ -154,9 +180,9 @@ build_images() {
   [[ -s "${secureboot_dir}/pcr-signing-key.pem" ]] ||
     die "PCR signing key generation did not produce ${secureboot_dir}/pcr-signing-key.pem"
 
-  log "Build Secure Boot installer with the custom kernel and extensions"
+  log "Assemble the Talos ${TALOS_TAG} Secure Boot installer with NVIDIA ${NVIDIA_DRIVER_VERSION}"
   make -C "$talos" image-secureboot-installer \
-    REGISTRY="$REGISTRY" USERNAME="$USERNAME" TAG="$BUILD_TAG" PKGS="$PKGS_TAG" \
+    REGISTRY="$LOCAL_REGISTRY" USERNAME="$IMAGE_NAMESPACE" TAG="$BUILD_TAG" PKGS="$pkgs_tag" \
     IMAGE_TAG_IN="$BUILD_TAG" IMAGE_TAG_OUT="$BUILD_TAG" \
     PKG_KERNEL="$kernel_image" \
     PLATFORM=linux/amd64 INSTALLER_ARCH=amd64 \
@@ -164,25 +190,29 @@ build_images() {
 
   local installer_tar="${talos}/_out/installer-amd64-secureboot.tar"
   [[ -s "$installer_tar" ]] || die "Secure Boot installer tar was not produced: $installer_tar"
-  mkdir -p "${ROOT_DIR}/talos/nvidia-580/artifacts"
-  cp "$installer_tar" "${ROOT_DIR}/talos/nvidia-580/artifacts/installer-amd64-secureboot.tar"
-  printf '%s\n' "$BUILD_TAG" > "${ROOT_DIR}/talos/nvidia-580/artifacts/build-tag.txt"
-  printf '%s\n' "$kernel_image" > "${ROOT_DIR}/talos/nvidia-580/artifacts/kernel-image.txt"
+  local artifact_dir="${ROOT_DIR}/talos/nvidia-580/artifacts"
+  mkdir -p "$artifact_dir"
+  cp "$installer_tar" "${artifact_dir}/installer-amd64-secureboot.tar"
+  printf '%s\n' "$BUILD_TAG" > "${artifact_dir}/build-tag.txt"
+  printf '%s\n' "$kernel_image" > "${artifact_dir}/kernel-image.txt"
+  printf '%s\n' "$TALOS_VERSION" > "${artifact_dir}/talos-version.txt"
+  printf '%s\n' "$NVIDIA_DRIVER_VERSION" > "${artifact_dir}/nvidia-driver-version.txt"
 
   if [[ "$PUBLISH_IMAGE" == "true" ]]; then
     [[ -n "${GHCR_USERNAME:-}" && -n "${GHCR_TOKEN:-}" ]] || die "Set GHCR_USERNAME and GHCR_TOKEN to publish"
+    local ghcr_owner="${GHCR_USERNAME,,}"
     printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USERNAME" --password-stdin
     local loaded_image
     loaded_image="$(docker load --input "$installer_tar" | sed -n 's/^Loaded image: //p' | tail -n 1)"
     [[ -n "$loaded_image" ]] || die "Could not determine image reference from docker load"
-    local target_image="ghcr.io/${GHCR_USERNAME}/talos-installer:${BUILD_TAG}"
+    local target_image="ghcr.io/${ghcr_owner}/${GHCR_IMAGE_NAMESPACE}:${BUILD_TAG}"
     docker tag "$loaded_image" "$target_image"
     docker push "$target_image"
-    printf '%s\n' "$target_image" > "${ROOT_DIR}/talos/nvidia-580/artifacts/installer-image.txt"
-    log "Published $target_image"
+    printf '%s\n' "$target_image" > "${artifact_dir}/installer-image.txt"
+    log "Published ${target_image}"
   fi
 
-  log "Build complete. Installer artifact: talos/nvidia-580/artifacts/installer-amd64-secureboot.tar"
+  log "Build complete. Secure Boot installer: talos/nvidia-580/artifacts/installer-amd64-secureboot.tar"
 }
 
 case "${1:-build}" in

@@ -6,7 +6,7 @@ This pipeline builds a Talos installer for the legacy NVIDIA 580 driver branch u
 
 - **Talos:** `talos/topf.yaml → talosVersion`. Renovate proposes new Talos releases there. The build checks out the matching `siderolabs/talos` and `siderolabs/extensions` tags.
 - **Packages:** the exact `PKGS` revision is read from the matching Talos source `Makefile`; the corresponding commit is checked out from the appropriate `release-X.Y` packages branch. No packages commit is independently hardcoded.
-- **NVIDIA:** the proprietary 580 driver remains pinned to `580.196.07` by default. Override with `NVIDIA_DRIVER_VERSION` only when updating the NVIDIA redistribution checksums and patcher together. Do not change to an open driver for Pascal.
+- **NVIDIA:** the proprietary 580 driver remains pinned to `580.196.07`. Updating the driver release requires changing the patcher and both official redistribution SHA-256 pins together. Do not change to an open driver for Pascal.
 - **Minimum supported Talos:** 1.15.0. Newer Talos versions are selected automatically from `talos/topf.yaml`; older releases are rejected.
 
 This deliberately separates the frequently updated Talos release from the legacy driver compatibility pin. A successful source build is not proof that a future Talos kernel remains compatible with NVIDIA 580 or ZFS; the release must pass the complete build and hardware smoke test before it is treated as deployable.
@@ -17,9 +17,9 @@ The build uses a temporary local registry and a dedicated Buildx builder:
 
 - Local registry: `127.0.0.1:5005` (override with `LOCAL_REGISTRY`)
 - Local image namespace: `talos-nvidia-580` (override with `IMAGE_NAMESPACE`)
-- Published installer: `ghcr.io/<owner>/talos-nvidia-580-installer:<talos-version>-nvidia580-<commit>`
+- TOPF installer reference: `ghcr.io/<owner>/talos-nvidia-580-installer:v<TALOS_VERSION>` (the tag is deliberately the exact Talos version)\n- Immutable build reference: `ghcr.io/<owner>/talos-nvidia-580-installer:<talos-version>-nvidia580-<commit>`
 
-The published image is the Secure Boot installer image. It is not a request to upgrade a node. The build does not run `talosctl upgrade`, `topf upgrade`, or apply machine configuration.
+The version-tagged image is referenced by `talos/node/k8s-0/10-node.yaml` in its `UnattendedInstallConfig`. Renovate keeps that image tag aligned with `talos/topf.yaml: talosVersion`. The build itself never runs `talosctl upgrade`, `topf upgrade`, or applies machine configuration.
 
 ## Build locally
 
@@ -49,7 +49,7 @@ The repository's existing Renovate custom datasource updates `talos/topf.yaml: t
 3. It patches the upstream NVIDIA proprietary package/extension recipes to use the pinned 580 driver, verifies NVIDIA archive SHA-256 values, and calculates the required SHA-512 values.
 4. It builds the Talos kernel, NVIDIA module, ZFS module, extensions, installer base, and imager.
 5. It assembles the Secure Boot installer, then publishes it to GHCR with a release-and-commit-specific tag.
-6. It uploads the installer tar and build metadata as a GitHub Actions artifact.
+6. It uploads the installer tar and build metadata as a GitHub Actions artifact.\n\nThe version tag is what TOPF consumes; the unique build tag is retained for audit and rollback. TOPF compares the Talos version in the image tag with the version running on the node. It will not roll out a replacement image for the same Talos version just because its contents changed.
 
 Renovate pull requests run the test job. Publishing happens after the Renovate change is merged to `main`, never from an untrusted pull request. A failed build does not publish a new installer tag.
 

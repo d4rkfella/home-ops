@@ -220,7 +220,7 @@ build_images() {
     loaded_image="$(docker load --input "$installer_tar" | sed -n 's/^Loaded image: //p' | tail -n 1)"
     [[ -n "$loaded_image" ]] || die "Could not determine image reference from docker load"
     # TOPF expects the image tag to be exactly the Talos version.
-    # Also publish the immutable build tag for traceability and rollback.
+    # Also publish a commit-specific tag for traceability and rollback.
     local release_image="ghcr.io/${ghcr_owner}/${GHCR_IMAGE_NAMESPACE}:${TALOS_TAG}"
     local build_image="ghcr.io/${ghcr_owner}/${GHCR_IMAGE_NAMESPACE}:${BUILD_TAG}"
     docker tag "$loaded_image" "$release_image"

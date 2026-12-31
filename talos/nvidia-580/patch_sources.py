@@ -33,34 +33,32 @@ def remove_sha512_for_driver(path: Path, variable_prefix: str) -> None:
     path.write_text(updated)
 
 
-def patch(pkgs: Path, extensions: Path) -> None:
+def patch(pkgs: Path, extensions: Path, amd64_sha512: str | None = None, arm64_sha512: str | None = None) -> None:
     pkgfile = pkgs / "Pkgfile"
     replace_line(pkgfile, "nvidia_driver_production_version", DRIVER_VERSION)
     replace_line(pkgfile, "nvidia_driver_production_amd64_sha256", AMD64_SHA256)
     replace_line(pkgfile, "nvidia_driver_production_arm64_sha256", ARM64_SHA256)
 
-    remove_sha512_for_driver(
-        pkgs / "nonfree/kmod-nvidia/production/pkg.yaml",
-        "nvidia_driver_production_",
-    )
-
     extension_vars = extensions / "nvidia-gpu/vars.yaml"
+    if amd64_sha512 is not None and arm64_sha512 is not None:
+        replace_sha512_variables(pkgfile, amd64_sha512, arm64_sha512, "nvidia_driver_production_")
+        replace_sha512_variables(extension_vars, amd64_sha512, arm64_sha512, "NVIDIA_PKGS_PRODUCTION_")
     replace_line(extension_vars, "NVIDIA_DRIVER_PRODUCTION_VERSION", DRIVER_VERSION)
     replace_line(extension_vars, "NVIDIA_PKGS_PRODUCTION_AMD64_SHA256", AMD64_SHA256)
     replace_line(extension_vars, "NVIDIA_PKGS_PRODUCTION_ARM64_SHA256", ARM64_SHA256)
 
-    remove_sha512_for_driver(
-        extensions / "nvidia-gpu/nvidia-container-toolkit/nvidia-pkgs/production/pkg.yaml",
-        "NVIDIA_PKGS_PRODUCTION_",
-    )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--pkgs", type=Path, required=True)
     parser.add_argument("--extensions", type=Path, required=True)
+    parser.add_argument("--amd64-sha512")
+    parser.add_argument("--arm64-sha512")
     args = parser.parse_args()
-    patch(args.pkgs, args.extensions)
+    if (args.amd64_sha512 is None) != (args.arm64_sha512 is None):
+        parser.error("both --amd64-sha512 and --arm64-sha512 are required together")
+    patch(args.pkgs, args.extensions, args.amd64_sha512, args.arm64_sha512)
     print(f"Patched Talos 1.15.0 NVIDIA proprietary driver sources to {DRIVER_VERSION}")
 
 

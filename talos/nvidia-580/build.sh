@@ -70,8 +70,13 @@ prepare_sources() {
     git clone --filter=blob:none --single-branch --branch "$pkgs_branch" \
       https://github.com/siderolabs/pkgs.git "${WORK_DIR}/pkgs"
   else
-    git -C "${WORK_DIR}/pkgs" fetch --filter=blob:none origin \
-      "refs/heads/${pkgs_branch}:refs/remotes/origin/${pkgs_branch}"
+    if [[ -f "${WORK_DIR}/pkgs/.git/shallow" ]]; then
+      git -C "${WORK_DIR}/pkgs" fetch --unshallow --filter=blob:none origin \
+        "refs/heads/${pkgs_branch}:refs/remotes/origin/${pkgs_branch}"
+    else
+      git -C "${WORK_DIR}/pkgs" fetch --filter=blob:none origin \
+        "refs/heads/${pkgs_branch}:refs/remotes/origin/${pkgs_branch}"
+    fi
   fi
   local pkgs_full_commit
   pkgs_full_commit="$(git -C "${WORK_DIR}/pkgs" rev-parse "${pkgs_commit}^{commit}" 2>/dev/null)" ||

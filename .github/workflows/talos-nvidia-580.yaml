@@ -6,7 +6,9 @@ on:
     paths:
       - "talos/topf.yaml"
       - "talos/node/k8s-0/10-node.yaml"
-      - "talos/nvidia-580/**"
+      - "talos/nvidia-580/build.sh"
+      - "talos/nvidia-580/patch_sources.py"
+      - "talos/nvidia-580/tests/**"
       - ".github/workflows/talos-nvidia-580.yaml"
   pull_request:
     paths:

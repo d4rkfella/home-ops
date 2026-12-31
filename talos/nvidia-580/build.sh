@@ -219,11 +219,18 @@ build_images() {
     local loaded_image
     loaded_image="$(docker load --input "$installer_tar" | sed -n 's/^Loaded image: //p' | tail -n 1)"
     [[ -n "$loaded_image" ]] || die "Could not determine image reference from docker load"
-    local target_image="ghcr.io/${ghcr_owner}/${GHCR_IMAGE_NAMESPACE}:${BUILD_TAG}"
-    docker tag "$loaded_image" "$target_image"
-    docker push "$target_image"
-    printf '%s\n' "$target_image" > "${artifact_dir}/installer-image.txt"
-    log "Published ${target_image}"
+    # TOPF expects the image tag to be exactly the Talos version.
+    # Also publish the immutable build tag for traceability and rollback.
+    local release_image="ghcr.io/${ghcr_owner}/${GHCR_IMAGE_NAMESPACE}:${TALOS_TAG}"
+    local build_image="ghcr.io/${ghcr_owner}/${GHCR_IMAGE_NAMESPACE}:${BUILD_TAG}"
+    docker tag "$loaded_image" "$release_image"
+    docker push "$release_image"
+    docker tag "$loaded_image" "$build_image"
+    docker push "$build_image"
+    printf '%s\n' "$release_image" > "${artifact_dir}/installer-image.txt"
+    printf '%s\n' "$build_image" > "${artifact_dir}/installer-build-image.txt"
+    log "Published TOPF installer reference: ${release_image}"
+    log "Published immutable build reference: ${build_image}"
   fi
 
   log "Build complete. Secure Boot installer: talos/nvidia-580/artifacts/installer-amd64-secureboot.tar"

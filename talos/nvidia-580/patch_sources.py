@@ -25,8 +25,11 @@ def replace_sha512_variables(path: Path, amd64: str, arm64: str, prefix: str = "
     for arch, digest in (("amd64", amd64), ("arm64", arm64)):
         if not re.fullmatch(r"[0-9a-f]{128}", digest):
             raise ValueError(f"Invalid SHA-512 digest for {arch}")
-        variable_arch = arch.upper() if prefix.startswith("NVIDIA_") else arch
-        replace_line(path, f"{prefix}{variable_arch}_sha512", digest)
+        if prefix.startswith("NVIDIA_"):
+            variable_name = f"{prefix}{arch.upper()}_SHA512"
+        else:
+            variable_name = f"{prefix}{arch}_sha512"
+        replace_line(path, variable_name, digest)
 
 
 def patch(pkgs: Path, extensions: Path, amd64_sha512: str | None = None, arm64_sha512: str | None = None) -> None:

@@ -50,6 +50,22 @@ prepare_sources() {
     --pkgs "${WORK_DIR}/pkgs" \
     --extensions "${WORK_DIR}/extensions"
 
+  log "Calculate SHA-512 checksums for the official NVIDIA 580.196.07 archives"
+  local checksum_dir="${WORK_DIR}/nvidia-checksums"
+  mkdir -p "$checksum_dir"
+  local amd64_archive="$checksum_dir/nvidia_driver-linux-x86_64-${DRIVER_VERSION}-archive.tar.xz"
+  local arm64_archive="$checksum_dir/nvidia_driver-linux-sbsa-${DRIVER_VERSION}-archive.tar.xz"
+  curl -fL --retry 3 "https://developer.download.nvidia.com/compute/nvidia-driver/redist/nvidia_driver/linux-x86_64/nvidia_driver-linux-x86_64-${DRIVER_VERSION}-archive.tar.xz" -o "$amd64_archive"
+  curl -fL --retry 3 "https://developer.download.nvidia.com/compute/nvidia-driver/redist/nvidia_driver/linux-sbsa/nvidia_driver-linux-sbsa-${DRIVER_VERSION}-archive.tar.xz" -o "$arm64_archive"
+  local amd64_sha512 arm64_sha512
+  amd64_sha512="$(sha512sum "$amd64_archive" | awk '{print $1}')"
+  arm64_sha512="$(sha512sum "$arm64_archive" | awk '{print $1}')"
+  python3 "${SCRIPT_DIR}/patch_sources.py" \
+    --pkgs "${WORK_DIR}/pkgs" \
+    --extensions "${WORK_DIR}/extensions" \
+    --amd64-sha512 "$amd64_sha512" \
+    --arm64-sha512 "$arm64_sha512"
+
   grep -Eq '^[[:space:]]*nvidia_driver_production_version:[[:space:]]*580\.196\.07[[:space:]]*$' "${WORK_DIR}/pkgs/Pkgfile" ||
     die "NVIDIA package source patch did not apply"
 }

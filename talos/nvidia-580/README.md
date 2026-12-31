@@ -17,7 +17,7 @@ The build uses a temporary local registry and a dedicated Buildx builder:
 
 - Local registry: `127.0.0.1:5005` (override with `LOCAL_REGISTRY`)
 - Local image namespace: `talos-nvidia-580` (override with `IMAGE_NAMESPACE`)
-- TOPF installer reference: `ghcr.io/<owner>/talos-nvidia-580-installer:v<TALOS_VERSION>` (the tag is deliberately the exact Talos version)\n- Immutable build reference: `ghcr.io/<owner>/talos-nvidia-580-installer:<talos-version>-nvidia580-<commit>`
+- TOPF installer reference: `ghcr.io/<owner>/talos-nvidia-580-installer:v<TALOS_VERSION>` (the tag is deliberately the exact Talos version)\n- Commit-specific build reference: `ghcr.io/<owner>/talos-nvidia-580-installer:<talos-version>-nvidia580-<commit>`
 
 The version-tagged image is referenced by `talos/node/k8s-0/10-node.yaml` in its `UnattendedInstallConfig`. Renovate keeps that image tag aligned with `talos/topf.yaml: talosVersion`. The build itself never runs `talosctl upgrade`, `topf upgrade`, or applies machine configuration.
 

@@ -88,8 +88,9 @@ build_images() {
   local base_installer="${REGISTRY}/${USERNAME}/installer-base:${BUILD_TAG}"
 
   local firmware_version zfs_version
-  firmware_version="$(sed -nE 's/^[[:space:]]*linux_firmware_version: ([0-9]+)$/\1/p' "${pkgs}/Pkgfile")"
-  zfs_version="$(sed -nE 's/^[[:space:]]*zfs_version: ([0-9.]+)$/\1/p' "${pkgs}/Pkgfile")"
+  local pkgfile="${pkgs}/Pkgfile"
+  firmware_version=$(sed -nE 's/^[[:space:]]*linux_firmware_version: ([0-9]+)$/\1/p' "$pkgfile")
+  zfs_version=$(sed -nE 's/^[[:space:]]*zfs_version: ([0-9.]+)$/\1/p' "$pkgfile")
   [[ -n "$firmware_version" && -n "$zfs_version" ]] || die "Could not read pinned firmware/ZFS versions"
 
   log "Build Talos kernel, proprietary NVIDIA 580 module package, and ZFS module package"

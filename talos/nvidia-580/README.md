@@ -1,81 +1,68 @@
-# Talos 1.15.0 NVIDIA 580 build
+# Talos NVIDIA 580 Secure Boot build
 
-This directory contains an experimental, reproducible build pipeline for a custom Talos 1.15.0 Secure Boot installer that carries the proprietary NVIDIA 580.196.07 driver for the Quadro P2000.
+This pipeline builds a Talos installer for the legacy NVIDIA 580 driver branch used by Pascal GPUs (including the Quadro P2000). Talos is not pinned to a one-off release in this directory: the target release is read from `talos/topf.yaml`, which is already managed by the repository's Renovate Talos Factory datasource.
 
-## Why this exists
+## Version policy
 
-The official Talos 1.15.0 Image Factory catalog no longer publishes the proprietary NVIDIA LTS extension. Its LTS extension is the open 620 branch. The P2000 requires the proprietary driver family, so this pipeline adapts the official Talos 1.15.0 package and extension recipes to NVIDIA 580.196.07.
+- **Talos:** `talos/topf.yaml → talosVersion`. Renovate proposes new Talos releases there. The build checks out the matching `siderolabs/talos` and `siderolabs/extensions` tags.
+- **Packages:** the exact `PKGS` revision is read from the matching Talos source `Makefile`; the corresponding commit is checked out from the appropriate `release-X.Y` packages branch. No packages commit is independently hardcoded.
+- **NVIDIA:** the proprietary 580 driver remains pinned to `580.196.07` by default. Override with `NVIDIA_DRIVER_VERSION` only when updating the NVIDIA redistribution checksums and patcher together. Do not change to an open driver for Pascal.
+- **Minimum supported Talos:** 1.15.0. Newer Talos versions are selected automatically from `talos/topf.yaml`; older releases are rejected.
 
-The driver archive SHA-256 values are taken from NVIDIA's official redistribution manifest:
+This deliberately separates the frequently updated Talos release from the legacy driver compatibility pin. A successful source build is not proof that a future Talos kernel remains compatible with NVIDIA 580 or ZFS; the release must pass the complete build and hardware smoke test before it is treated as deployable.
 
-- NVIDIA 580.196.07 manifest: https://developer.download.nvidia.com/compute/nvidia-driver/redist/redistrib_580.196.07.json
-- AMD64 archive SHA-256: `8e2e71cc51a366331b7318b9b1d9d516918d1f46949baf722882ac77b7264df2`
-- ARM64 archive SHA-256: `0e88699e3fd99d9ea082a18d646553cbb3247220a54a868338e7df1a1e6aef1f`
+## Images and registry naming
 
-The NVIDIA EULA applies to the proprietary driver. Building or distributing the image is your responsibility under that license.
+The build uses a temporary local registry and a dedicated Buildx builder:
 
-## What is built
+- Local registry: `127.0.0.1:5005` (override with `LOCAL_REGISTRY`)
+- Local image namespace: `talos-nvidia-580` (override with `IMAGE_NAMESPACE`)
+- Published installer: `ghcr.io/<owner>/talos-nvidia-580-installer:<talos-version>-nvidia580-<commit>`
 
-1. A Talos 1.15.0 kernel package and the NVIDIA proprietary kernel module package, using the same build-generated module-signing key.
-2. A ZFS kernel module package against that same kernel.
-3. The proprietary NVIDIA 580 kernel extension.
-4. The matching NVIDIA 580 userspace extension (driver libraries and persistence daemon). This is **not** the NVIDIA Container Toolkit.
-5. The official AMD microcode extension is reused unchanged.
-6. A Talos 1.15.0 Secure Boot installer using the custom kernel and extensions.
+The published image is the Secure Boot installer image. It is not a request to upgrade a node. The build does not run `talosctl upgrade`, `topf upgrade`, or apply machine configuration.
 
-The GPU Operator remains responsible for installing the NVIDIA Container Toolkit in Kubernetes.
+## Build locally
 
-## Prerequisites
-
-- Linux/amd64 build host with Docker Engine, Docker Buildx, Git, Make, Python 3 and curl.
-- Docker daemon access from the Home Ops devcontainer.
-- At least 50 GB free disk space and sufficient RAM; kernel and NVIDIA source builds are large.
-- Network access to GitHub, GHCR and NVIDIA's public redistribution server.
-- For publishing, a GHCR token with package write access.
-
-The build uses:
-- Talos source tag `v1.15.0`
-- Extensions source tag `v1.15.0`
-- Packages source commit `5d965caf48f547123b3fa4932cd29be6f9aae35b` (the exact packages revision pinned by Talos 1.15.0 is `v1.15.0-11-g5d965ca`)
-
-## Run from the Home Ops devcontainer
-
-From the repository root:
+From the repository root or Home Ops devcontainer:
 
 ```bash
 just nvidia-580-test
 just nvidia-580-build
 ```
 
-The build creates a temporary local registry at `127.0.0.1:5005`, builds the package and extension images, and writes:
+Required tools: Docker Engine with Buildx, Git, Make, Python 3, curl, and standard coreutils. Allow at least 50 GB of free disk space; package, kernel, and NVIDIA builds are large.
 
-```
-talos/nvidia-580/artifacts/installer-amd64-secureboot.tar
-```
-
-The artifact is a Secure Boot installer. The script does not upgrade the running node.
-
-To publish the installer to GHCR, log in to GHCR first and run:
+To publish manually, authenticate to GHCR and run:
 
 ```bash
-GHCR_USERNAME=<your-github-username> PUBLISH_IMAGE=true just nvidia-580-build
+GHCR_USERNAME=<github-owner> GHCR_TOKEN=<token-with-package-write> PUBLISH_IMAGE=true just nvidia-580-build
 ```
 
-Set `GHCR_TOKEN` in the environment to a token with `write:packages`. The published image reference is written to `talos/nvidia-580/artifacts/installer-image.txt`.
+The build writes the installer tar and metadata to `talos/nvidia-580/artifacts/`. These outputs are build artifacts and should not be committed.
 
-## GitHub Actions
+## Automated updates and publishing
 
-The workflow `.github/workflows/talos-nvidia-580.yaml` runs unit/static tests on pull requests. A manual workflow dispatch can run the full build and upload the installer tar as an artifact. Publishing to GHCR is an explicit workflow input.
+The repository's existing Renovate custom datasource updates `talos/topf.yaml: talosVersion`. When that change is merged to `main`:
 
-## Safety and validation
+1. The workflow runs unit tests and shell syntax checks.
+2. It checks out the matching Talos and extensions tags and the exact packages revision referenced by Talos.
+3. It patches the upstream NVIDIA proprietary package/extension recipes to use the pinned 580 driver, verifies NVIDIA archive SHA-256 values, and calculates the required SHA-512 values.
+4. It builds the Talos kernel, NVIDIA module, ZFS module, extensions, installer base, and imager.
+5. It assembles the Secure Boot installer, then publishes it to GHCR with a release-and-commit-specific tag.
+6. It uploads the installer tar and build metadata as a GitHub Actions artifact.
 
-- This build never runs `talosctl upgrade`, `topf upgrade`, or applies configuration to a node.
-- The package patcher fails closed if Sidero changes the upstream file layout or variable names.
-- The NVIDIA kernel module, ZFS module and Talos kernel are built together so their signatures match.
-- A successful CI build proves compilation and packaging, **not** that the physical P2000 initializes correctly. The final hardware smoke test must be done on the node after the installer has been reviewed and manually installed.
-- Your node has Secure Boot enabled. Do not install an image until the resulting installer has been inspected and its Secure Boot signature/boot path verified.
-- Keep the existing official schematic unchanged until the custom image is proven. The custom installer embeds the extension set directly; it is not an Image Factory schematic.
+Renovate pull requests run the test job. Publishing happens after the Renovate change is merged to `main`, never from an untrusted pull request. A failed build does not publish a new installer tag.
 
-See the official guides:
-- https://docs.siderolabs.com/talos/v1.15/build-and-extend-talos/custom-images-and-development/customizing-the-kernel
-- https://docs.siderolabs.com/talos/v1.15/build-and-extend-talos/custom-images-and-development/building-a-system-extension
+## Secure Boot and validation
+
+- Existing UKI signing material is required; the script generates a PCR signing key if one is missing. Keep signing keys private and persistent if PCR trust must remain stable between builds.
+- The proprietary NVIDIA kernel module, Talos kernel, and ZFS module are built as a matched set.
+- The GPU Operator remains responsible for installing the NVIDIA Container Toolkit inside Kubernetes. The Talos NVIDIA userspace extension supplies the matching driver userspace components; it is not the container toolkit.
+- CI success proves compilation and packaging, not that the physical Quadro P2000 initializes correctly or that the machine's Secure Boot trust configuration accepts the image.
+- Review the published artifact and perform a controlled hardware smoke test before upgrading the node. Keep a known-good installer available for rollback.
+
+## Upstream references
+
+- [Talos custom kernel builds](https://docs.siderolabs.com/talos/build-and-extend-talos/custom-images-and-development/customizing-the-kernel)
+- [Talos system extensions](https://docs.siderolabs.com/talos/build-and-extend-talos/custom-images-and-development/building-a-system-extension)
+- [NVIDIA 580.196.07 redistribution manifest](https://developer.download.nvidia.com/compute/nvidia-driver/redist/redistrib_580.196.07.json)

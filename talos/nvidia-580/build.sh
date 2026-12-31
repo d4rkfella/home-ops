@@ -57,6 +57,10 @@ prepare_sources() {
   local arm64_archive="$checksum_dir/nvidia_driver-linux-sbsa-${DRIVER_VERSION}-archive.tar.xz"
   curl -fL --retry 3 "https://developer.download.nvidia.com/compute/nvidia-driver/redist/nvidia_driver/linux-x86_64/nvidia_driver-linux-x86_64-${DRIVER_VERSION}-archive.tar.xz" -o "$amd64_archive"
   curl -fL --retry 3 "https://developer.download.nvidia.com/compute/nvidia-driver/redist/nvidia_driver/linux-sbsa/nvidia_driver-linux-sbsa-${DRIVER_VERSION}-archive.tar.xz" -o "$arm64_archive"
+  printf '%s  %s\\n' "8e2e71cc51a366331b7318b9b1d9d516918d1f46949baf722882ac77b7264df2" "$amd64_archive" | sha256sum --check --status ||
+    die "NVIDIA AMD64 archive failed the official SHA-256 check"
+  printf '%s  %s\\n' "0e88699e3fd99d9ea082a18d646553cbb3247220a54a868338e7df1a1e6aef1f" "$arm64_archive" | sha256sum --check --status ||
+    die "NVIDIA ARM64 archive failed the official SHA-256 check"
   local amd64_sha512 arm64_sha512
   amd64_sha512="$(sha512sum "$amd64_archive" | awk '{print $1}')"
   arm64_sha512="$(sha512sum "$arm64_archive" | awk '{print $1}')"

@@ -1,6 +1,8 @@
 ---
 apiVersion: v1alpha1
 kind: UnattendedInstallConfig
+installer:
+  image: ghcr.io/d4rkfella/talos-nvidia-580-installer:v1.15.0
 provisioning:
   diskSelector:
     match: disk.model == "CT1000P3PSSD8"

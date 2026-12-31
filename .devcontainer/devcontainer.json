@@ -5,7 +5,8 @@
   "postStartCommand": "/usr/bin/direnv allow /workspace/.envrc",
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",
   "features": {
-      "ghcr.io/devcontainers/features/aws-cli:1.2.0": {}
+    "ghcr.io/devcontainers/features/aws-cli:1.2.0": {},
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
   },
   "customizations": {
     "vscode": {

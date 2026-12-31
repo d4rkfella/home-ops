@@ -9,7 +9,7 @@ ENV DEBIAN_FRONTEND="noninteractive" \
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-        curl ca-certificates gnupg xz-utils unzip \
+        curl ca-certificates gnupg xz-utils unzip python3 shellcheck \
         jq nano bash bash-completion git direnv tigervnc-viewer \
         xdg-utils gum && \
     rm -rf /var/lib/apt/lists/*

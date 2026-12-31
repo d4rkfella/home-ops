@@ -43,13 +43,13 @@ The build writes the installer tar and metadata to `talos/nvidia-580/artifacts/`
 
 ## Automated updates and publishing
 
-The repository's existing Renovate custom datasource updates `talos/topf.yaml: talosVersion`. When that change is merged to `main`:
+The repository's Renovate custom datasource proposes the same Talos release for both `talos/topf.yaml: talosVersion` and the custom installer tag in `talos/node/k8s-0/10-node.yaml`. Those changes are grouped into one update; after it is merged to `main`:
 
 1. The workflow runs unit tests and shell syntax checks.
 2. It checks out the matching Talos and extensions tags and the exact packages revision referenced by Talos.
 3. It patches the upstream NVIDIA proprietary package/extension recipes to use the pinned 580 driver, verifies NVIDIA archive SHA-256 values, and calculates the required SHA-512 values.
 4. It builds the Talos kernel, NVIDIA module, ZFS module, extensions, installer base, and imager.
-5. It assembles the Secure Boot installer, then publishes it to GHCR with a release-and-commit-specific tag.
+5. It assembles the Secure Boot installer, then publishes it to GHCR with the exact Talos version tag TOPF requires and a second commit-specific tag for traceability.
 6. It uploads the installer tar and build metadata as a GitHub Actions artifact.
 
 The version tag is what TOPF consumes; the commit-specific build tag is retained for audit and rollback. TOPF compares the Talos version in the image tag with the version running on the node. It will not roll out a replacement image for the same Talos version just because its contents changed. Wait for the GitHub Actions build-and-publish workflow to finish successfully before running the existing `topf upgrade`/`just upgrade` task; the Renovate PR can update the desired image reference before the new image has been published. The cluster already renders GHCR registry credentials through `talos/all/90-registry-auth.yaml.tpl`.

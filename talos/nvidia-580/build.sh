@@ -18,7 +18,7 @@ PUBLISH_IMAGE="${PUBLISH_IMAGE:-false}"
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
-for command in docker git make python3 curl; do
+for command in docker git make python3 curl sha512sum awk; do
   command -v "$command" >/dev/null || die "Missing required command: $command"
 done
 docker buildx version >/dev/null 2>&1 || die "Docker Buildx is required"

@@ -11,6 +11,8 @@ BUILD_TAG="${BUILD_TAG:-home-ops-v1.15.0-nvidia580-$(git -C "${ROOT_DIR}" rev-pa
 BUILDER_NAME="home-ops-talos-nvidia-580"
 REGISTRY_CONTAINER="home-ops-talos-nvidia-registry"
 DRIVER_VERSION="580.196.07"
+PKGS_TAG="v1.15.0-11-g5d965ca"
+PKGS_COMMIT="5d965caf48f547123b3fa4932cd29be6f9aae35b"
 PUBLISH_IMAGE="${PUBLISH_IMAGE:-false}"
 
 log() { printf '\n==> %s\n' "$*"; }
@@ -38,7 +40,9 @@ clone_or_update() {
 
 prepare_sources() {
   mkdir -p "$WORK_DIR"
-  clone_or_update https://github.com/siderolabs/pkgs.git 5d965caf48f547123b3fa4932cd29be6f9aae35b "${WORK_DIR}/pkgs"
+  clone_or_update https://github.com/siderolabs/pkgs.git release-1.15 "${WORK_DIR}/pkgs"
+  git -C "${WORK_DIR}/pkgs" fetch --depth 1 origin "$PKGS_COMMIT"
+  git -C "${WORK_DIR}/pkgs" checkout --detach "$PKGS_COMMIT"
   clone_or_update https://github.com/siderolabs/extensions.git v1.15.0 "${WORK_DIR}/extensions"
   clone_or_update https://github.com/siderolabs/talos.git v1.15.0 "${WORK_DIR}/talos"
 
@@ -80,7 +84,7 @@ build_images() {
   local pkgs="${WORK_DIR}/pkgs"
   local extensions="${WORK_DIR}/extensions"
   local talos="${WORK_DIR}/talos"
-  local kernel_image="${REGISTRY}/${USERNAME}/kernel:${BUILD_TAG}"
+  local kernel_image="${REGISTRY}/${USERNAME}/kernel:${PKGS_TAG}"
   local base_installer="${REGISTRY}/${USERNAME}/installer-base:${BUILD_TAG}"
 
   local firmware_version zfs_version
@@ -90,19 +94,19 @@ build_images() {
 
   log "Build Talos kernel, proprietary NVIDIA 580 module package, and ZFS module package"
   make -C "$pkgs" kernel nonfree-kmod-nvidia-production-pkg zfs-pkg \
-    REGISTRY="$REGISTRY" USERNAME="$USERNAME" TAG="$BUILD_TAG" \
+    REGISTRY="$REGISTRY" USERNAME="$USERNAME" TAG="$PKGS_TAG" \
     PLATFORM=linux/amd64 PUSH=true
 
   log "Build NVIDIA 580 kernel extension, matching NVIDIA userspace extension, and ZFS extension"
   make -C "$extensions" \
     nonfree-kmod-nvidia-production nvidia-container-toolkit-production zfs \
-    REGISTRY="$REGISTRY" USERNAME="$USERNAME" TAG="$BUILD_TAG" \
-    PKGS_PREFIX="${REGISTRY}/${USERNAME}" PKGS="$BUILD_TAG" \
+    REGISTRY="$REGISTRY" USERNAME="$USERNAME" TAG=v1.15.0 \
+    PKGS_PREFIX="${REGISTRY}/${USERNAME}" PKGS="$PKGS_TAG" \
     PLATFORM=linux/amd64 PUSH=true
 
   log "Build Talos 1.15.0 installer base and imager against the custom kernel"
   make -C "$talos" installer-base imager \
-    REGISTRY="$REGISTRY" USERNAME="$USERNAME" TAG="$BUILD_TAG" \
+    REGISTRY="$REGISTRY" USERNAME="$USERNAME" TAG="$BUILD_TAG" PKGS="$PKGS_TAG" \
     PKG_KERNEL="$kernel_image" \
     PLATFORM=linux/amd64 INSTALLER_ARCH=amd64 PUSH=true
 
@@ -118,7 +122,7 @@ build_images() {
 
   log "Build Secure Boot installer with the custom kernel and extensions"
   make -C "$talos" image-secureboot-installer \
-    REGISTRY="$REGISTRY" USERNAME="$USERNAME" TAG="$BUILD_TAG" \
+    REGISTRY="$REGISTRY" USERNAME="$USERNAME" TAG="$BUILD_TAG" PKGS="$PKGS_TAG" \
     IMAGE_TAG_IN="$BUILD_TAG" IMAGE_TAG_OUT="$BUILD_TAG" \
     PKG_KERNEL="$kernel_image" \
     PLATFORM=linux/amd64 INSTALLER_ARCH=amd64 \

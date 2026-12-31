@@ -1,0 +1,77 @@
+name: Talos NVIDIA 580
+
+on:
+  pull_request:
+    paths:
+      - ".devcontainer/**"
+      - "talos/mod.just"
+      - "talos/nvidia-580/**"
+      - ".github/workflows/talos-nvidia-580.yaml"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the completed Secure Boot installer to GHCR
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Unit and shell tests
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.13"
+
+      - name: Run unit tests and shell syntax checks
+        run: |
+          python3 -m unittest discover -s talos/nvidia-580/tests -v
+          bash -n talos/nvidia-580/build.sh
+
+  build:
+    if: github.event_name == 'workflow_dispatch'
+    name: Build Talos 1.15.0 NVIDIA 580 installer
+    needs: test
+    runs-on: ubuntu-26.04
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUBLISH_IMAGE: ${{ inputs.publish }}
+      GHCR_USERNAME: ${{ github.repository_owner }}
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Show available disk space
+        run: df -h
+
+      - name: Build installer
+        run: |
+          ./talos/nvidia-580/build.sh build
+
+      - name: Upload Secure Boot installer
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: talos-v1.15.0-nvidia-580-secureboot
+          path: |
+            talos/nvidia-580/artifacts/installer-amd64-secureboot.tar
+            talos/nvidia-580/artifacts/build-tag.txt
+            talos/nvidia-580/artifacts/kernel-image.txt
+            talos/nvidia-580/artifacts/installer-image.txt
+          if-no-files-found: error
+          retention-days: 14

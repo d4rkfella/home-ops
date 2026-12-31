@@ -17,7 +17,8 @@ The build uses a temporary local registry and a dedicated Buildx builder:
 
 - Local registry: `127.0.0.1:5005` (override with `LOCAL_REGISTRY`)
 - Local image namespace: `talos-nvidia-580` (override with `IMAGE_NAMESPACE`)
-- TOPF installer reference: `ghcr.io/<owner>/talos-nvidia-580-installer:v<TALOS_VERSION>` (the tag is deliberately the exact Talos version)\n- Commit-specific build reference: `ghcr.io/<owner>/talos-nvidia-580-installer:<talos-version>-nvidia580-<commit>`
+- TOPF installer reference: `ghcr.io/<owner>/talos-nvidia-580-installer:v<TALOS_VERSION>` (the tag is deliberately the exact Talos version)
+- Commit-specific build reference: `ghcr.io/<owner>/talos-nvidia-580-installer:<talos-version>-nvidia580-<commit>`
 
 The version-tagged image is referenced by `talos/node/k8s-0/10-node.yaml` in its `UnattendedInstallConfig`. Renovate keeps that image tag aligned with `talos/topf.yaml: talosVersion`. The build itself never runs `talosctl upgrade`, `topf upgrade`, or applies machine configuration.
 
@@ -49,7 +50,9 @@ The repository's existing Renovate custom datasource updates `talos/topf.yaml: t
 3. It patches the upstream NVIDIA proprietary package/extension recipes to use the pinned 580 driver, verifies NVIDIA archive SHA-256 values, and calculates the required SHA-512 values.
 4. It builds the Talos kernel, NVIDIA module, ZFS module, extensions, installer base, and imager.
 5. It assembles the Secure Boot installer, then publishes it to GHCR with a release-and-commit-specific tag.
-6. It uploads the installer tar and build metadata as a GitHub Actions artifact.\n\nThe version tag is what TOPF consumes; the unique build tag is retained for audit and rollback. TOPF compares the Talos version in the image tag with the version running on the node. It will not roll out a replacement image for the same Talos version just because its contents changed.
+6. It uploads the installer tar and build metadata as a GitHub Actions artifact.
+
+The version tag is what TOPF consumes; the commit-specific build tag is retained for audit and rollback. TOPF compares the Talos version in the image tag with the version running on the node. It will not roll out a replacement image for the same Talos version just because its contents changed. Wait for the GitHub Actions build-and-publish workflow to finish successfully before running the existing `topf upgrade`/`just upgrade` task; the Renovate PR can update the desired image reference before the new image has been published. The cluster already renders GHCR registry credentials through `talos/all/90-registry-auth.yaml.tpl`.
 
 Renovate pull requests run the test job. Publishing happens after the Renovate change is merged to `main`, never from an untrusted pull request. A failed build does not publish a new installer tag.
 

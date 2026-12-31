@@ -21,16 +21,11 @@ def replace_line(path: Path, key: str, value: str) -> None:
     path.write_text(updated)
 
 
-def remove_sha512_for_driver(path: Path, variable_prefix: str) -> None:
-    text = path.read_text()
-    pattern = re.compile(
-        rf"(?mi)^\s*sha512:\s*['\"]?\{{\{{\s*\.{re.escape(variable_prefix)}"
-        r"(?:amd64|arm64)_sha512\s*\}\}['\"]?\s*\n"
-    )
-    updated, count = pattern.subn("", text)
-    if count != 2:
-        raise ValueError(f"{path}: expected to remove two NVIDIA archive sha512 entries, removed {count}")
-    path.write_text(updated)
+def replace_sha512_variables(path: Path, amd64: str, arm64: str, prefix: str = "") -> None:
+    for arch, digest in (("amd64", amd64), ("arm64", arm64)):
+        if not re.fullmatch(r"[0-9a-f]{128}", digest):
+            raise ValueError(f"Invalid SHA-512 digest for {arch}")
+        replace_line(path, f"{prefix}{arch}_sha512", digest)
 
 
 def patch(pkgs: Path, extensions: Path, amd64_sha512: str | None = None, arm64_sha512: str | None = None) -> None:

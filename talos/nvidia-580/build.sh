@@ -38,7 +38,7 @@ clone_or_update() {
 
 prepare_sources() {
   mkdir -p "$WORK_DIR"
-  clone_or_update https://github.com/siderolabs/pkgs.git release-1.15 "${WORK_DIR}/pkgs"
+  clone_or_update https://github.com/siderolabs/pkgs.git 5d965caf48f547123b3fa4932cd29be6f9aae35b "${WORK_DIR}/pkgs"
   clone_or_update https://github.com/siderolabs/extensions.git v1.15.0 "${WORK_DIR}/extensions"
   clone_or_update https://github.com/siderolabs/talos.git v1.15.0 "${WORK_DIR}/talos"
 

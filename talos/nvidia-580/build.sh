@@ -16,10 +16,9 @@ if [[ "$(printf '%s\n' "$MINIMUM_TALOS_VERSION" "$TALOS_VERSION" | sort -V | hea
   exit 1
 fi
 
-NVIDIA_DRIVER_VERSION="${NVIDIA_DRIVER_VERSION:-580.196.07}"
+readonly NVIDIA_DRIVER_VERSION="580.196.07"
 LOCAL_REGISTRY="${LOCAL_REGISTRY:-127.0.0.1:5005}"
 IMAGE_NAMESPACE="${IMAGE_NAMESPACE:-talos-nvidia-580}"
-REGISTRY_HOST="${LOCAL_REGISTRY%%/*}"
 BUILD_TAG="${BUILD_TAG:-${TALOS_TAG}-nvidia580-$(git -C "${ROOT_DIR}" rev-parse --short HEAD)}"
 BUILDER_NAME="talos-nvidia-buildx"
 REGISTRY_CONTAINER="talos-nvidia-local-registry"
@@ -65,9 +64,19 @@ prepare_sources() {
   [[ "$pkgs_tag" =~ -g([0-9a-f]{7,40})$ ]] || die "Unrecognized Talos PKGS revision: $pkgs_tag"
   pkgs_commit="${BASH_REMATCH[1]}"
   log "Use upstream packages revision ${pkgs_tag} (${pkgs_commit})"
-  clone_or_update https://github.com/siderolabs/pkgs.git "release-${TALOS_MAJOR_MINOR}" "${WORK_DIR}/pkgs"
-  git -C "${WORK_DIR}/pkgs" fetch --depth 1 origin "$pkgs_commit"
-  git -C "${WORK_DIR}/pkgs" checkout --detach FETCH_HEAD
+  local pkgs_branch="release-${TALOS_MAJOR_MINOR}"
+  if [[ ! -d "${WORK_DIR}/pkgs/.git" ]]; then
+    # Keep commit history but omit blobs until the exact upstream revision is checked out.
+    git clone --filter=blob:none --single-branch --branch "$pkgs_branch" \
+      https://github.com/siderolabs/pkgs.git "${WORK_DIR}/pkgs"
+  else
+    git -C "${WORK_DIR}/pkgs" fetch --filter=blob:none origin \
+      "refs/heads/${pkgs_branch}:refs/remotes/origin/${pkgs_branch}"
+  fi
+  local pkgs_full_commit
+  pkgs_full_commit="$(git -C "${WORK_DIR}/pkgs" rev-parse "${pkgs_commit}^{commit}" 2>/dev/null)" ||
+    die "Could not resolve Talos-pinned packages commit ${pkgs_commit} in ${pkgs_branch}"
+  git -C "${WORK_DIR}/pkgs" checkout --detach "$pkgs_full_commit"
 
   python3 "${SCRIPT_DIR}/patch_sources.py" \
     --pkgs "${WORK_DIR}/pkgs" \

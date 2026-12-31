@@ -83,3 +83,10 @@ _check:
 _check-secrets: _check
     test -f secrets.sops.yaml || { echo 'Missing Talos secrets bundle' >&2; exit 1; }
     test -f "$SOPS_AGE_KEY_FILE" && test -f {{ quote(justfile_directory() / '.sops.yaml') }} || { echo 'Missing SOPS age key or config' >&2; exit 1; }
+
+# Build a Talos 1.15.0 installer with the proprietary NVIDIA 580 driver
+nvidia-580-test:
+    cd {{ quote(justfile_directory()) }} && python3 nvidia-580/patch_sources.py --help >/dev/null && python3 -m unittest discover -s nvidia-580/tests -v && bash -n nvidia-580/build.sh
+
+nvidia-580-build:
+    cd {{ quote(justfile_directory()) }} && ./nvidia-580/build.sh build

@@ -5,11 +5,14 @@ on:
     branches: [main]
     paths:
       - "talos/topf.yaml"
+      - "talos/node/k8s-0/10-node.yaml"
       - "talos/nvidia-580/**"
       - ".github/workflows/talos-nvidia-580.yaml"
   pull_request:
     paths:
       - "talos/topf.yaml"
+      - "talos/node/k8s-0/10-node.yaml"
+      - ".renovate/talosFactory.json5"
       - ".devcontainer/**"
       - "talos/mod.just"
       - "talos/nvidia-580/**"
@@ -79,5 +82,6 @@ jobs:
             talos/nvidia-580/artifacts/talos-version.txt
             talos/nvidia-580/artifacts/nvidia-driver-version.txt
             talos/nvidia-580/artifacts/installer-image.txt
+            talos/nvidia-580/artifacts/installer-build-image.txt
           if-no-files-found: error
           retention-days: 30

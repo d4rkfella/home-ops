@@ -36,6 +36,7 @@
     },
     {
       matchDatasources: ["custom.talos-factory"],
+      groupName: "talos-release-and-custom-installer",
       semanticCommitScope: "container",
       commitMessageTopic: "{{depName}}",
     },

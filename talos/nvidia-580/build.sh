@@ -6,7 +6,7 @@ ROOT_DIR="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
 WORK_DIR="${TALOS_NVIDIA_WORK_DIR:-${ROOT_DIR}/.work/talos-nvidia-580}"
 
 # The Talos release is sourced from talos/topf.yaml, which Renovate already updates.
-TALOS_VERSION="${TALOS_VERSION:-$(awk '/^talosVersion:/ { value=$2; gsub(/[v"'"'"']/,"",value); print value; exit }' "${ROOT_DIR}/talos/topf.yaml")}"
+TALOS_VERSION="${TALOS_VERSION:-$(awk '/^talosVersion:/ { value=$2; gsub(/["\\047]/,"",value); sub(/^v/,"",value); print value; exit }' "${ROOT_DIR}/talos/topf.yaml")}"
 [[ -n "$TALOS_VERSION" ]] || { printf 'ERROR: could not read talosVersion from talos/topf.yaml\n' >&2; exit 1; }
 TALOS_TAG="v${TALOS_VERSION}"
 TALOS_MAJOR_MINOR="${TALOS_VERSION%.*}"

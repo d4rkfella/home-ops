@@ -36,7 +36,7 @@ The GPU Operator remains responsible for installing the NVIDIA Container Toolkit
 The build uses:
 - Talos source tag `v1.15.0`
 - Extensions source tag `v1.15.0`
-- Packages source branch `release-1.15` (the exact packages revision pinned by Talos 1.15.0 is `v1.15.0-11-g5d965ca`)
+- Packages source commit `5d965caf48f547123b3fa4932cd29be6f9aae35b` (the exact packages revision pinned by Talos 1.15.0 is `v1.15.0-11-g5d965ca`)
 
 ## Run from the Home Ops devcontainer
 

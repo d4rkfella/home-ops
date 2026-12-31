@@ -140,6 +140,20 @@ build_images() {
       die "Expected extension image is not available: $image"
   done
 
+  local secureboot_dir="${talos}/_out"
+  [[ -s "${secureboot_dir}/uki-signing-key.pem" ]] ||
+    die "Missing UKI signing key: ${secureboot_dir}/uki-signing-key.pem"
+  [[ -s "${secureboot_dir}/uki-signing-cert.pem" ]] ||
+    die "Missing UKI signing certificate: ${secureboot_dir}/uki-signing-cert.pem"
+
+  if [[ ! -s "${secureboot_dir}/pcr-signing-key.pem" ]]; then
+    log "Generate the missing Talos PCR signing key"
+    make -C "$talos" talosctl
+    "${secureboot_dir}/talosctl-linux-amd64" gen secureboot pcr --output "$secureboot_dir"
+  fi
+  [[ -s "${secureboot_dir}/pcr-signing-key.pem" ]] ||
+    die "PCR signing key generation did not produce ${secureboot_dir}/pcr-signing-key.pem"
+
   log "Build Secure Boot installer with the custom kernel and extensions"
   make -C "$talos" image-secureboot-installer \
     REGISTRY="$REGISTRY" USERNAME="$USERNAME" TAG="$BUILD_TAG" PKGS="$PKGS_TAG" \

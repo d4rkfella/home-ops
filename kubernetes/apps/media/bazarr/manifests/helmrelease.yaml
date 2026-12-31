@@ -18,7 +18,7 @@ spec:
           app:
             image:
               repository: ghcr.io/d4rkfella/bazarr
-              tag: v1.6.4-beta.15@sha256:5a4041faf1ca679c44542b59bf1f7ba09ea83e06e44e48f0485b36155767bf3e
+              tag: v1.6.4-beta.16@sha256:64d31367bc0a0af9e9478f33853607603ee0473bed58224b77110f65111c737b
             env:
               BAZARR__PORT: &port 6767
               POSTGRES_ENABLED: "true"

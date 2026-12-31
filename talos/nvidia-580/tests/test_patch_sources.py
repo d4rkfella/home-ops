@@ -54,6 +54,7 @@ class PatchSourcesTests(unittest.TestCase):
         self.assertIn("NVIDIA_DRIVER_PRODUCTION_VERSION: 580.196.07", extension_vars)
         self.assertIn(patch_sources.AMD64_SHA256, extension_vars)
         self.assertIn(patch_sources.ARM64_SHA256, extension_vars)
+        self.assertIn("NVIDIA_PKGS_PRODUCTION_AMD64_SHA512", extension_vars)
 
     def test_removes_only_optional_nvidia_sha512_pins(self):
         patch_sources.patch(self.pkgs, self.extensions)
@@ -62,7 +63,7 @@ class PatchSourcesTests(unittest.TestCase):
             self.extensions / "nvidia-gpu/nvidia-container-toolkit/nvidia-pkgs/production/pkg.yaml",
         ):
             content = path.read_text()
-            self.assertNotIn("sha512:", content)
+            self.assertEqual(content.count("sha512:"), 2)
             self.assertEqual(content.count("sha256:"), 2)
 
     def test_fails_closed_when_upstream_layout_changes(self):

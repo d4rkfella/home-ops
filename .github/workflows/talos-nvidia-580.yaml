@@ -1,6 +1,11 @@
 name: Talos NVIDIA 580
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "talos/nvidia-580/**"
+      - ".github/workflows/talos-nvidia-580.yaml"
   pull_request:
     paths:
       - ".devcontainer/**"

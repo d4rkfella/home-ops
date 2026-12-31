@@ -24,7 +24,7 @@ def replace_line(path: Path, key: str, value: str) -> None:
 def remove_sha512_for_driver(path: Path, variable_prefix: str) -> None:
     text = path.read_text()
     pattern = re.compile(
-        rf"(?m)^\s*sha512:\s*['\"]?\{{\{{\s*\.{re.escape(variable_prefix)}"
+        rf"(?mi)^\s*sha512:\s*['\"]?\{{\{{\s*\.{re.escape(variable_prefix)}"
         r"(?:amd64|arm64)_sha512\s*\}\}['\"]?\s*\n"
     )
     updated, count = pattern.subn("", text)

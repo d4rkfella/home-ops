@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch the pinned Talos 1.15.0 source trees to build NVIDIA 580.196.07."""
+"""Patch the selected Talos source trees to build the NVIDIA 580 legacy driver."""
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def main() -> None:
     if (args.amd64_sha512 is None) != (args.arm64_sha512 is None):
         parser.error("both --amd64-sha512 and --arm64-sha512 are required together")
     patch(args.pkgs, args.extensions, args.amd64_sha512, args.arm64_sha512)
-    print(f"Patched Talos 1.15.0 NVIDIA proprietary driver sources to {DRIVER_VERSION}")
+    print(f"Patched Talos NVIDIA proprietary driver sources to {DRIVER_VERSION}")
 
 
 if __name__ == "__main__":

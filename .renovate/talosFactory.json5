@@ -14,6 +14,8 @@
       managerFilePatterns: ["/talos\\/.*\\.ya?ml(?:\\.j2)?$/"],
       matchStrings: [
         "factory\\.talos\\.dev\\/[^/]+\\/[^:]+:(?<currentValue>v\\S+)",
+        // Custom per-node installer image; keep its tag aligned with topf.yaml talosVersion.
+        "ghcr\\.io\\/[^/]+\\/talos-nvidia-580-installer:(?<currentValue>v\\S+)",
         // topf.yaml `talosVersion:` (bare or v-prefixed; topf trims the leading v)
         "talosVersion:\\s*[\"']?(?<currentValue>v?[0-9][^\"'\\s]*)",
       ],
@@ -26,7 +28,10 @@
     {
       description: "Ignore factory.talos.dev images matched by generic managers; the custom manager above owns them",
       matchDatasources: ["docker"],
-      matchPackageNames: ["/^factory\\.talos\\.dev\\//"],
+      matchPackageNames: [
+        "/^factory\\.talos\\.dev\\//",
+        "/^ghcr\\.io\\/[^/]+\\/talos-nvidia-580-installer$/",
+      ],
       enabled: false,
     },
     {

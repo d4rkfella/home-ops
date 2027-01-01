@@ -19,7 +19,7 @@ spec:
           app:
             image:
               repository: kometateam/quickstart
-              tag: develop@sha256:83cf6890b0aecb6096c932383fa2b0634b184e6b962e53ec166427d6965285dd
+              tag: develop@sha256:d12e4b3e633ed4bed17fa6fc389ddf8135a846c5850a3f18a80ad36c40fc27e6
             env:
               TZ: Europe/Sofia
             probes:
